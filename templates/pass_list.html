@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}My pass{% endblock %}
+{% block body %}
+<h1>My passes</h1>
+<div class="cards">
+{% for r in rows %}
+  <a class="card tilt" href="{{ url_for('pass_page', rpid=r.rpid) }}"><h3>{{ r.title }}</h3><p>{{ r.starts_at|when }}</p>
+  <p><b>{{ 'checked in' if r.checked_at else r.status }}</b></p></a>
+{% else %}<p class="panel">No passes yet. <a href="{{ url_for('sessions') }}">Join a session</a>.</p>{% endfor %}
+</div>
+{% endblock %}

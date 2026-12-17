@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Check-in{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>Volunteer check-in</h1>
+  <form id="kiosk" class="stack">
+    <label>Session <select name="session">{% for s in rows %}<option value="{{ s.pid }}">{{ s.title }}</option>{% endfor %}</select></label>
+    <label>Kiosk name <input name="kiosk" value="Kiosk 1" maxlength="20"></label>
+    <label>Code <input name="token" autocomplete="off" placeholder="ABCD-EFGH" required autofocus></label>
+    <button class="btn">Check in</button>
+  </form>
+  <div id="result" class="flash hide"></div>
+</section>
+{% endblock %}

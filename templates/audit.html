@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block body %}
+<h1>Audit log</h1>
+<form method="get" class="row">
+  <input name="actor" value="{{ f.actor }}" placeholder="Actor">
+  <select name="session"><option value="">All sessions</option>{% for s in sessions %}<option value="{{ s.pid }}"{% if s.pid == f.session %} selected{% endif %}>{{ s.title }}</option>{% endfor %}</select>
+  <select name="action"><option value="">All actions</option>{% for a in actions %}<option{% if a == f.action %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <select name="result"><option value="">All results</option>{% for a in ['accepted','rejected','ignored'] %}<option{% if a == f.result %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <button class="btn">Filter</button>
+</form>
+<section class="panel"><table><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Session</th><th>Target</th><th>Old</th><th>New</th><th>Result</th></tr>
+{% for r in rows %}<tr><td>{{ r.ts }}</td><td>{{ r.actor }}</td><td>{{ r.action }}</td><td>{{ r.title or '-' }}</td><td>{{ r.target or '-' }}</td><td>{{ r.old_state or '-' }}</td><td>{{ r.new_state or '-' }}</td><td>{{ r.result }}</td></tr>
+{% else %}<tr><td colspan="8">No entries match.</td></tr>{% endfor %}</table></section>
+{% endblock %}

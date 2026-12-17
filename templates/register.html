@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>Create account</h1>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Name <input name="display_name" value="{{ display_name }}" required maxlength="40"></label>
+    <label>Student ID <input name="student_id" value="{{ student_id }}" required maxlength="20"></label>
+    <label>Password (8+, letter and number) <input name="password" type="password" required minlength="8"></label>
+    <button class="btn">Register</button>
+  </form>
+</section>
+{% endblock %}

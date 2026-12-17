@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Live dashboard{% endblock %}
+{% block body %}
+<div class="row between">
+  <h1>Live 3D dashboard</h1>
+  <div class="row"><span class="pill" id="status">Connecting</span><span id="updated">Last update: {{ data.updated }} UTC</span>
+  <button class="ghost" id="sound" type="button">Sound: off</button><button class="ghost" id="full" type="button">Full screen</button></div>
+</div>
+<div id="stage" data-summary="{{ data|tojson|forceescape }}">
+  <div class="kpis">
+    <div class="kpi"><b id="k-in">0</b><span>Checked in</span></div>
+    <div class="kpi"><b id="k-booked">0</b><span>Registered</span></div>
+    <div class="kpi"><b id="k-left">0</b><span>Seats left</span></div>
+    <div class="kpi"><b id="k-wait">0</b><span>Waiting</span></div>
+    <div class="kpi"><b id="k-rate">0%</b><span>Attendance</span></div>
+  </div>
+  <div class="panel scene">
+    <canvas id="bars" width="1100" height="440" aria-label="3D bars: checked in per session"></canvas>
+    <p class="muted">Drag to rotate, scroll to zoom. Glass bar = seats, solid = registered, green = checked in.</p>
+  </div>
+  <div class="split">
+    <div class="panel"><h2 id="seat-title">3D seat map</h2><select id="pick"></select>
+      <canvas id="seats" width="640" height="380" aria-label="3D seat map"></canvas>
+      <p class="muted">Green = checked in, blue = booked, grey = free</p></div>
+    <div class="panel"><h2>Live activity</h2><ul id="feed" class="feed"></ul></div>
+  </div>
+  <div class="panel"><table><thead><tr><th>Session</th><th>Seats</th><th>Registered</th><th>Checked in</th><th>Waiting</th></tr></thead><tbody id="rows"></tbody></table>
+  <p id="reconcile" class="muted"></p></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='three.js') }}"></script><script src="{{ url_for('static', filename='dashboard.js') }}"></script>{% endblock %}

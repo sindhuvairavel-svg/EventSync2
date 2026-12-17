@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ s.title }}{% endblock %}
+{% block body %}
+<h1>{{ s.title }}</h1>
+<section class="panel">
+  <form method="post" action="{{ url_for('organizer_update', spid=s.pid) }}" class="row"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input name="title" value="{{ s.title }}" required maxlength="80"><input type="number" name="capacity" value="{{ s.capacity }}" min="1" max="300" required><button class="btn">Save</button></form>
+  <div class="row">
+  <form method="post" action="{{ url_for('organizer_revoke_all', spid=s.pid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ghost">Revoke all codes</button></form>
+  <a class="ghost" href="{{ url_for('export_csv', spid=s.pid, sig=export_sig(s.pid)) }}">Export CSV</a></div>
+</section>
+<section class="panel"><table><tr><th>Name</th><th>Student ID</th><th>Code</th><th>Status</th><th>Checked in (UTC)</th><th></th></tr>
+{% for r in regs %}<tr><td>{{ r.display_name }}</td><td>{{ r.student_id }}</td><td>{{ r.code }}</td><td>{{ 'revoked' if r.revoked else r.status }}</td><td>{{ r.checked_at or '-' }}</td>
+<td>{% if not r.revoked %}<form method="post" action="{{ url_for('organizer_revoke', rpid=r.rpid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ghost">Revoke</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">No registrations yet.</td></tr>{% endfor %}</table></section>
+{% endblock %}

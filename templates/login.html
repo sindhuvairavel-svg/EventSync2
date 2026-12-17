@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>Log in</h1>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Student ID <input name="student_id" value="{{ student_id }}" required maxlength="30" autocomplete="username" autofocus></label>
+    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+  {% if demo_allowed() %}
+  <p class="muted">Demo login (no password, this laptop only)</p>
+  <form method="post" action="{{ url_for('demo_login') }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn" name="student_id" value="org01">Organizer</button>
+    <button class="btn" name="student_id" value="vol01">Volunteer</button>
+    <button class="btn" name="student_id" value="stu01">Participant</button>
+  </form>
+  {% endif %}
+  <p class="muted">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+</section>
+{% endblock %}

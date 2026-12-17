@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ s.title }}{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>{{ s.title }}</h1>
+  <p>{{ s.event_name }} - {{ s.starts_at|when }}</p>
+  <p>{{ s.registered }} / {{ s.capacity }} seats taken, {{ s.waitlisted }} waiting, {{ s.checked_in }} checked in</p>
+  <progress max="{{ s.capacity }}" value="{{ s.registered }}"></progress>
+  {% if g.user.role == 'participant' %}
+    {% if s.my_status in ('registered','waitlisted') %}
+      <p><a class="btn" href="{{ url_for('pass_page', rpid=s.my_pid) }}">Open my pass</a></p>
+      <form method="post" action="{{ url_for('cancel', rpid=s.my_pid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ghost">Leave session</button></form>
+    {% else %}
+      <form method="post" action="{{ url_for('join', spid=s.pid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">{{ 'Join session' if s.seats_left else 'Join waiting list' }}</button></form>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

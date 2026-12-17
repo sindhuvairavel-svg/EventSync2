@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block body %}
+<section class="hero">
+  <h1>Live Workshop Check-In</h1>
+  <p>Join a session, show your 45-second code, and watch attendance update live in 3D.</p>
+  <canvas id="cube" width="260" height="200" aria-label="Rotating 3D cube"></canvas>
+</section>
+<div class="cards">
+  {% for t, d, ep in [('Register','Create a participant account','register'), ('My pass','Your live QR code','pass_list'),
+     ('Dashboard','3D attendance view','dashboard'), ('Sessions','Seats and search','sessions'),
+     ('Check-in','Volunteer kiosk','kiosk'), ('Organizer','Sessions and announcements','organizer')] %}
+  <a class="card tilt" href="{{ url_for(ep) }}"><h3>{{ t }}</h3><p>{{ d }}</p></a>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='three.js') }}"></script>{% endblock %}

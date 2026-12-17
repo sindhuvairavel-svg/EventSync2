@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>{{ g.user.display_name }}</h1>
+  <p>{{ g.user.student_id }} - {{ g.user.role }}</p>
+  <p>Sessions joined: <b>{{ stats.joined }}</b> - attended: <b>{{ stats.attended }}</b></p>
+  <h2>Change password</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Current password <input name="old_password" type="password" required></label>
+    <label>New password <input name="new_password" type="password" required minlength="8"></label>
+    <button class="btn">Change password</button>
+  </form>
+</section>
+{% endblock %}

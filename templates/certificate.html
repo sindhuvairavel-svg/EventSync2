@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Certificate{% endblock %}
+{% block body %}
+<section class="panel cert">
+  <p>CERTIFICATE OF ATTENDANCE</p>
+  <h1>{{ g.user.display_name }}</h1>
+  <p>attended the workshop session</p>
+  <h2>{{ r.title }}</h2>
+  <p>Checked in on {{ at|when }} (UTC) - reference {{ r.code }}</p>
+  <button class="btn noprint" type="button" id="print">Print / Save as PDF</button>
+</section>
+{% endblock %}

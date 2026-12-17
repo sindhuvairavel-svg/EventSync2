@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sessions{% endblock %}
+{% block body %}
+<h1>Sessions</h1>
+<form method="get" class="row">
+  <input name="q" value="{{ q }}" placeholder="Search title" maxlength="40">
+  <select name="filter">{% for v in ['all','open','full'] %}<option value="{{ v }}"{% if v == flt %} selected{% endif %}>{{ v|title }}</option>{% endfor %}</select>
+  <button class="btn">Filter</button>
+</form>
+<div class="cards">
+{% for s in rows %}
+  <a class="card tilt" href="{{ url_for('session_detail', spid=s.pid) }}">
+    <h3>{{ s.title }}</h3><p>{{ s.starts_at|when }}</p>
+    <progress max="{{ s.capacity }}" value="{{ s.registered }}"></progress>
+    <p>{{ s.seats_left }} of {{ s.capacity }} seats left{% if s.my_status %} - <b>{{ s.my_status }}</b>{% endif %}</p>
+  </a>
+{% else %}<p class="panel">No sessions match your search.</p>{% endfor %}
+</div>
+{% endblock %}

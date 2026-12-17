@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Pass{% endblock %}
+{% block body %}
+<section class="panel narrow center" id="pass" data-url="{{ url_for('pass_token', rpid=r.pid) }}">
+  <h1>{{ r.title }}</h1>
+  <p>{{ r.starts_at|when }} - participant code {{ r.code }}</p>
+  <img id="qr" class="hide" alt="QR code">
+  <div id="token" class="token">....</div>
+  <p id="msg">Loading...</p>
+  <p class="muted" id="count"></p>
+  <p><a href="{{ url_for('calendar_file', rpid=r.pid) }}">Add to calendar</a> - <a href="{{ url_for('certificate', rpid=r.pid) }}">Certificate</a></p>
+  <form method="post" action="{{ url_for('feedback', rpid=r.pid) }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <select name="stars">{% for n in [5,4,3,2,1] %}<option value="{{ n }}">{{ n }} star{{ 's' if n > 1 }}</option>{% endfor %}</select>
+    <button class="ghost">Rate session</button>
+  </form>
+</section>
+{% endblock %}
