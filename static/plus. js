@@ -980,3 +980,335 @@
   }
   if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", go); else go();
 })();
+/* =====================================================================================
+   PART D (v6): CHARTS & GRAPHS - donut, bar, horizontal bar and line charts (pure canvas, no library)
+   Paste this block at the very END of plus.js (after Part C). It needs window.ESX from Part A.
+   Pages: Sessions, Session detail, My pass, Check-in (kiosk), Dashboard, Organizer, Roster, Audit log, Profile
+   ===================================================================================== */
+(function () {
+  var X = window.ESX; if (!X) return;
+  var $ = X.$, $$ = X.$$, h = X.h, btn = X.btn, LS = X.LS, safe = X.safe;
+  var D = document, P = location.pathname;
+  var COL = ["#6e50ff", "#3b9bff", "#3ddc84", "#f0aa28", "#dc3c5a", "#22c1c3", "#c04bd6"];
+  var GREEN = "#3ddc84", BLUE = "#3b9bff", AMBER = "#f0aa28", RED = "#dc3c5a", GREY = "#9aa0bd";
+  var charts = [];
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function cut(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + "\u2026" : s; }
+  function tally(a) { var o = {}; a.forEach(function (k) { o[k] = (o[k] || 0) + 1; }); return o; }
+  function top(o, n) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).slice(0, n); }
+  function niceMax(m) { return m <= 4 ? 4 : Math.ceil(m / 4) * 4; }
+  function resultColor(k) { return /accept|ok|success|checked/i.test(k) ? GREEN : /dup|warn|wait/i.test(k) ? AMBER : RED; }
+  function theme() {
+    var cs = getComputedStyle(D.documentElement);
+    function g(n, d) { return (cs.getPropertyValue(n) || "").trim() || d; }
+    return { ink: g("--ink", "#172046"), muted: g("--muted", "#6b7390"), line: g("--line", "#d9ddf0") };
+  }
+  function rr(x, px, py, w, ht, r) {
+    r = Math.min(r, w / 2, ht / 2);
+    x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + ht, r); x.arcTo(px + w, py + ht, px, py + ht, r);
+    x.arcTo(px, py + ht, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath();
+  }
+
+  D.head.appendChild(h("style", {},
+    ".chartgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:14px 0}" +
+    ".chartgrid .wide{grid-column:1/-1}" +
+    ".chartcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}" +
+    ".chartcard h3{margin:0 0 8px;font-size:16px}.chartcard canvas{display:block;max-width:100%}" +
+    ".clegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-top:6px}" +
+    ".clegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}" +
+    ".charts-off .chartgrid{display:none}@media print{.chartgrid{break-inside:avoid}}"));
+
+  /* ---------- chart card factory ---------- */
+  function grid(host, before) {
+    var g = h("div", { "class": "chartgrid" });
+    if (before) host.insertBefore(g, before); else host.appendChild(g);
+    return g;
+  }
+  function mk(title, host, height, drawFn, wide) {
+    var box = h("div", { "class": "chartcard" + (wide ? " wide" : "") }), c = h("canvas"), lg = h("div", { "class": "clegend" });
+    box.appendChild(h("h3", {}, esc(title))); box.appendChild(c); box.appendChild(lg);
+    var row = h("div", { "class": "row" });
+    row.appendChild(btn("Save PNG", function () {
+      var t = h("canvas", { width: c.width, height: c.height }), tx = t.getContext("2d");
+      tx.fillStyle = getComputedStyle(box).backgroundColor || "#fff"; tx.fillRect(0, 0, t.width, t.height); tx.drawImage(c, 0, 0);
+      h("a", { download: title.replace(/\W+/g, "-") + ".png", href: t.toDataURL("image/png") }).click();
+    }));
+    box.appendChild(row); host.appendChild(box);
+    var o = {
+      box: box, c: c, H: height, draw: drawFn, data: null, sig: "", raf: 0,
+      set: function (d, legend, ht) {
+        var s = JSON.stringify([d, ht]); if (s === o.sig) return; o.sig = s;
+        o.data = d; if (ht) o.H = ht;
+        lg.innerHTML = (legend || []).map(function (i) { return "<span><i style='background:" + i.c + "'></i>" + esc(i.l) + (i.v != null ? " " + i.v : "") + "</span>"; }).join("");
+        o.render(true);
+      },
+      render: function (anim) {
+        var w = Math.max(240, Math.floor((box.clientWidth || 300) - 32)), ht = o.H, r = window.devicePixelRatio || 1, T = theme();
+        c.width = w * r; c.height = ht * r; c.style.width = w + "px"; c.style.height = ht + "px";
+        var x = c.getContext("2d"), t0 = Date.now(), dur = anim && !window.PLUS_LITE ? 600 : 0;
+        cancelAnimationFrame(o.raf);
+        (function f() {
+          var p = dur ? Math.min(1, (Date.now() - t0) / dur) : 1; p = 1 - Math.pow(1 - p, 3);
+          x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, ht);
+          try { o.draw(x, w, ht, T, p, o.data || {}); } catch (e) { console.error("plus.js [chart]", e); return; }
+          if (p < 1) o.raf = requestAnimationFrame(f);
+        })();
+      }
+    };
+    charts.push(o); return o;
+  }
+  function live(fn, ms) { fn(); setInterval(function () { if (!D.hidden) safe("chart-live", fn); }, ms || 5000); }
+  function noData(x, w, ht, T) { x.fillStyle = T.muted; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "14px sans-serif"; x.fillText("No data yet", w / 2, ht / 2); x.textBaseline = "alphabetic"; }
+  function grid4(x, T, L, Tp, pw, ph, mx) {
+    x.font = "11px sans-serif"; x.textBaseline = "middle"; x.lineWidth = 1;
+    for (var g = 0; g <= 4; g++) {
+      var y = Tp + ph - ph * g / 4;
+      x.strokeStyle = T.line; x.beginPath(); x.moveTo(L, y); x.lineTo(L + pw, y); x.stroke();
+      x.fillStyle = T.muted; x.textAlign = "right"; x.fillText(Math.round(mx * g / 4), L - 5, y);
+    }
+  }
+
+  /* ---------- 4 chart painters ---------- */
+  /* donut: d = { parts:[{l,v,c}], center:"text", sub:"text" } */
+  function dDonut(x, w, ht, T, p, d) {
+    var tot = 0; (d.parts || []).forEach(function (s) { tot += s.v; });
+    if (!tot) return noData(x, w, ht, T);
+    var cx = w / 2, cy = ht / 2, R = Math.min(w, ht) / 2 - 8, r0 = R * .62, a = -Math.PI / 2;
+    d.parts.forEach(function (s) {
+      var sw = s.v / tot * Math.PI * 2 * p;
+      if (s.v > 0) { x.beginPath(); x.arc(cx, cy, R, a, a + sw); x.arc(cx, cy, r0, a + sw, a, true); x.closePath(); x.fillStyle = s.c; x.fill(); }
+      a += sw;
+    });
+    x.fillStyle = T.ink; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "bold 24px sans-serif";
+    x.fillText(d.center != null ? d.center : tot, cx, cy - (d.sub ? 6 : 0));
+    if (d.sub) { x.fillStyle = T.muted; x.font = "12px sans-serif"; x.fillText(d.sub, cx, cy + 16); }
+    x.textBaseline = "alphabetic";
+  }
+  /* horizontal bars: d = { rows:[{l,v,max,c,txt}] } */
+  function dHbars(x, w, ht, T, p, d) {
+    var rows = d.rows || []; if (!rows.length) return noData(x, w, ht, T);
+    var padL = Math.min(120, w * .34), bw = w - padL - 64;
+    x.font = "12px sans-serif"; x.textBaseline = "middle";
+    rows.forEach(function (s, i) {
+      var y = 8 + i * 30, f = Math.min(1, s.v / (s.max || 1)) * p;
+      x.fillStyle = T.muted; x.textAlign = "right"; x.fillText(cut(s.l, 16), padL - 8, y + 10);
+      x.fillStyle = T.line; rr(x, padL, y + 2, bw, 16, 8); x.fill();
+      if (f > 0) { x.fillStyle = s.c || COL[i % COL.length]; rr(x, padL, y + 2, Math.max(10, bw * f), 16, 8); x.fill(); }
+      x.fillStyle = T.ink; x.textAlign = "left"; x.fillText(s.txt != null ? s.txt : s.v, padL + bw + 8, y + 10);
+    });
+    x.textBaseline = "alphabetic";
+  }
+  /* grouped vertical bars: d = { labels:[], series:[{n,c,v:[]}] } */
+  function dBars(x, w, ht, T, p, d) {
+    var labels = d.labels || [], S = d.series || []; if (!labels.length) return noData(x, w, ht, T);
+    var L = 34, B = 34, Tp = 14, R = 8, pw = w - L - R, ph = ht - B - Tp, n = labels.length, ns = S.length, mx = 1;
+    S.forEach(function (s) { s.v.forEach(function (v) { if (v > mx) mx = v; }); }); mx = niceMax(mx);
+    grid4(x, T, L, Tp, pw, ph, mx);
+    var gw = pw / n, bw = Math.min(30, gw * .8 / ns);
+    labels.forEach(function (lb, i) {
+      var gx = L + gw * i + gw / 2 - bw * ns / 2;
+      S.forEach(function (s, k) {
+        var v = s.v[i] || 0, bh = v / mx * ph * p;
+        if (bh > .5) { x.fillStyle = s.c; rr(x, gx + k * bw + 1, Tp + ph - bh, bw - 2, bh, 3); x.fill(); }
+        if (v && bw >= 14 && p === 1) { x.fillStyle = T.ink; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(v, gx + k * bw + bw / 2, Tp + ph - bh - 8); }
+      });
+      x.fillStyle = T.muted; x.textAlign = "center"; x.textBaseline = "top"; x.fillText(cut(lb, n > 6 ? 6 : 10), L + gw * i + gw / 2, Tp + ph + 6);
+    });
+    x.textBaseline = "alphabetic";
+  }
+  /* area line: d = { labels:[], vals:[], c:"#hex" } */
+  function dLine(x, w, ht, T, p, d) {
+    var vals = d.vals || [], labels = d.labels || [], n = vals.length; if (!n) return noData(x, w, ht, T);
+    var L = 34, B = 30, Tp = 14, R = 14, pw = w - L - R, ph = ht - B - Tp, mx = niceMax(Math.max.apply(null, vals.concat(1)));
+    grid4(x, T, L, Tp, pw, ph, mx);
+    var pts = vals.map(function (v, i) { return [L + (n > 1 ? pw * i / (n - 1) : pw / 2), Tp + ph - v / mx * ph * p]; }), col = d.c || COL[0];
+    x.beginPath(); x.moveTo(pts[0][0], Tp + ph); pts.forEach(function (q) { x.lineTo(q[0], q[1]); }); x.lineTo(pts[n - 1][0], Tp + ph); x.closePath();
+    x.globalAlpha = .18; x.fillStyle = col; x.fill(); x.globalAlpha = 1;
+    x.beginPath(); pts.forEach(function (q, i) { if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); });
+    x.strokeStyle = col; x.lineWidth = 2.5; x.lineJoin = "round"; x.stroke();
+    pts.forEach(function (q) { x.beginPath(); x.arc(q[0], q[1], 3.5, 0, 6.2832); x.fillStyle = col; x.fill(); });
+    var step = Math.ceil(n / 6); x.fillStyle = T.muted; x.textAlign = "center"; x.textBaseline = "top"; x.font = "11px sans-serif";
+    pts.forEach(function (q, i) { if (i % step === 0 || i === n - 1) x.fillText(labels[i] || "", q[0], Tp + ph + 8); });
+    x.textBaseline = "alphabetic";
+  }
+
+  /* =============== 1. SESSIONS LIST =============== */
+  function sessionsCh() {
+    if (P.replace(/\/$/, "") !== "/sessions") return;
+    var box = $(".cards"); if (!box || !$$(".cards .card").length) return;
+    var g = grid(box.parentNode, box.nextSibling);
+    var a = mk("Seats overview", g, 230, dDonut), b = mk("How full is each session", g, 200, dHbars);
+    live(function () {
+      var d = $$(".cards .card").map(function (c) { var pr = $("progress", c); return { t: (($("h3", c) || {}).textContent || "").trim(), v: pr ? +pr.value : 0, m: pr ? +pr.max : 0 }; });
+      var tk = 0, tot = 0; d.forEach(function (s) { tk += s.v; tot += s.m; });
+      a.set({ parts: [{ l: "Taken", v: tk, c: BLUE }, { l: "Free", v: Math.max(0, tot - tk), c: GREY }], center: tot ? Math.round(tk / tot * 100) + "%" : "0%", sub: "filled" },
+        [{ l: "Taken", c: BLUE, v: tk }, { l: "Free", c: GREY, v: Math.max(0, tot - tk) }]);
+      b.set({ rows: d.map(function (s) { var pc = s.m ? s.v / s.m : 0; return { l: s.t, v: s.v, max: s.m, txt: s.v + "/" + s.m, c: pc >= 1 ? RED : pc > .7 ? AMBER : GREEN }; }) },
+        [{ l: "Plenty", c: GREEN }, { l: "Filling up", c: AMBER }, { l: "Full", c: RED }], Math.max(60, d.length * 30 + 16));
+    }, 6000);
+  }
+
+  /* =============== 2. SESSION DETAIL =============== */
+  function detailCh() {
+    var pn = $("section.panel.narrow"), pr = $("progress"); if (!pn || !pr || !/^\/sessions\/./.test(P)) return;
+    var g = grid(pn, null), a = mk("Seats", g, 220, dDonut, true);
+    live(function () {
+      var m = +pr.max, v = +pr.value;
+      a.set({ parts: [{ l: "Taken", v: v, c: BLUE }, { l: "Free", v: Math.max(0, m - v), c: GREY }], center: v + "/" + m, sub: "seats taken" },
+        [{ l: "Taken", c: BLUE, v: v }, { l: "Free", c: GREY, v: Math.max(0, m - v) }]);
+    }, 8000);
+  }
+
+  /* =============== 3. MY PASS (list of my sessions) =============== */
+  function myPassCh() {
+    if (!/^\/my-pass/.test(P) || $("#pass")) return;
+    var cards = $$(".cards .card"), box = $(".cards"); if (!cards.length || !box) return;
+    var cnt = tally(cards.map(function (c) { return (($("b", c) || {}).textContent || "").trim().toLowerCase(); }));
+    var g = grid(box.parentNode, box.nextSibling), a = mk("My sessions by status", g, 230, dDonut, true);
+    var parts = [{ l: "Registered", v: cnt["registered"] || 0, c: BLUE }, { l: "Checked in", v: cnt["checked in"] || 0, c: GREEN }, { l: "Waitlisted", v: cnt["waitlisted"] || 0, c: AMBER }];
+    a.set({ parts: parts, center: Math.round((cnt["checked in"] || 0) / cards.length * 100) + "%", sub: "attended" }, parts.map(function (s) { return { l: s.l, c: s.c, v: s.v }; }));
+  }
+
+  /* =============== 4. CHECK-IN KIOSK =============== */
+  function kioskCh() {
+    var f = $("#kiosk"); if (!f) return;
+    var g = grid(f.parentNode, null), a = mk("Scan results", g, 220, dDonut), b = mk("Accepted check-ins per minute", g, 220, dLine);
+    live(function () {
+      var hist = LS.g("ks_hist", []), c = { ok: 0, warn: 0, bad: 0 };
+      hist.forEach(function (s) { c[s.c] = (c[s.c] || 0) + 1; });
+      var parts = [{ l: "Accepted", v: c.ok, c: GREEN }, { l: "Duplicate", v: c.warn, c: AMBER }, { l: "Rejected", v: c.bad, c: RED }];
+      a.set({ parts: parts, center: hist.length, sub: "scans" }, parts.map(function (s) { return { l: s.l, c: s.c, v: s.v }; }));
+      var keys = [], map = {};
+      hist.forEach(function (s) {
+        if (s.c !== "ok") return;
+        var m = /(\d{1,2}):(\d{2}):\d{2}\s*(AM|PM)?/i.exec(s.t || ""); if (!m) return;
+        var k = m[1] + ":" + m[2] + (m[3] ? " " + m[3].toUpperCase() : ""); if (!map[k]) { map[k] = 0; keys.push(k); } map[k]++;
+      });
+      keys = keys.slice(-12);
+      b.set({ labels: keys, vals: keys.map(function (k) { return map[k]; }), c: GREEN }, [{ l: "Accepted per minute (last 12 minutes)", c: GREEN }]);
+    }, 2500);
+  }
+
+  /* =============== 5. DASHBOARD (parses the live activity list) =============== */
+  var ACT = /(\d{1,2}:\d{2}:\d{2})\s+(\S+)\s+-\s+(\w+)\s+\((.+?)\)\s*:\s*(\w+)/;
+  function dashCh() {
+    if (!/^\/dashboard/.test(P)) return;
+    var main = $("main"); if (!main) return;
+    var hd = $$("h1,h2,h3", main).filter(function (e) { return /live activity/i.test(e.textContent); })[0];
+    var anchor = hd ? (hd.closest(".panel") || hd.parentNode) : null;
+    var g = anchor && anchor.parentNode ? grid(anchor.parentNode, anchor) : grid(main, null);
+    var a = mk("Results", g, 230, dDonut), b = mk("Actions", g, 230, dBars), c = mk("Busiest sessions", g, 200, dHbars), l = mk("Activity timeline (per minute)", g, 220, dLine, true);
+    live(function () {
+      var ev = [];
+      $$("li,tr", main).forEach(function (e) { var m = ACT.exec(e.textContent.replace(/\s+/g, " ")); if (m) ev.push({ t: m[1], a: m[2], act: m[3], s: m[4], r: m[5].toLowerCase() }); });
+      var rs = tally(ev.map(function (e) { return e.r; })), rk = top(rs, 5);
+      a.set({ parts: rk.map(function (k) { return { l: k, v: rs[k], c: resultColor(k) }; }), center: ev.length, sub: "events" }, rk.map(function (k) { return { l: k, c: resultColor(k), v: rs[k] }; }));
+      var ac = tally(ev.map(function (e) { return e.act; })), ak = top(ac, 7);
+      b.set({ labels: ak, series: [{ n: "Events", c: COL[0], v: ak.map(function (k) { return ac[k]; }) }] }, [{ l: "Events per action", c: COL[0] }]);
+      var sc = tally(ev.map(function (e) { return e.s; })), sk = top(sc, 6), mx = sk.length ? sc[sk[0]] : 1;
+      c.set({ rows: sk.map(function (k, i) { return { l: k, v: sc[k], max: mx, c: COL[i % COL.length] }; }) }, [], Math.max(60, sk.length * 30 + 16));
+      var tc = tally(ev.map(function (e) { return e.t.slice(0, e.t.length - 3); })), tk = Object.keys(tc).sort().slice(-12);
+      l.set({ labels: tk, vals: tk.map(function (k) { return tc[k]; }), c: COL[1] }, [{ l: "Events per minute", c: COL[1] }]);
+    }, 4000);
+  }
+
+  /* =============== 6. ORGANIZER OVERVIEW =============== */
+  function organizerCh() {
+    if (!$('input[name="capacity"]') || !$('input[name="starts_at"]')) return;
+    var cards = $$(".cards .card"), box = $(".cards"); if (!cards.length || !box) return;
+    var labels = [], seats = [], reg = [], inn = [];
+    cards.forEach(function (c) {
+      var m = /(\d+) in \/ (\d+) registered \/ (\d+) seats/.exec(c.textContent); if (!m) return;
+      labels.push((($("h3", c) || {}).textContent || "").trim()); inn.push(+m[1]); reg.push(+m[2]); seats.push(+m[3]);
+    });
+    if (!labels.length) return;
+    var g = grid(box.parentNode, box.nextSibling), a = mk("Seats, registered and checked in", g, 260, dBars, true);
+    a.set({ labels: labels, series: [{ n: "Seats", c: GREY, v: seats }, { n: "Registered", c: BLUE, v: reg }, { n: "Checked in", c: GREEN, v: inn }] },
+      [{ l: "Seats", c: GREY }, { l: "Registered", c: BLUE }, { l: "Checked in", c: GREEN }]);
+    var sum = function (r) { return r.reduce(function (s, v) { return s + v; }, 0); }, R = sum(reg), I = sum(inn);
+    var d = mk("Overall attendance", g, 220, dDonut);
+    d.set({ parts: [{ l: "Checked in", v: I, c: GREEN }, { l: "Not yet", v: Math.max(0, R - I), c: BLUE }], center: R ? Math.round(I / R * 100) + "%" : "0%", sub: "of registered" },
+      [{ l: "Checked in", c: GREEN, v: I }, { l: "Not yet", c: BLUE, v: Math.max(0, R - I) }]);
+  }
+
+  /* =============== 7. ROSTER (one session) =============== */
+  function rosterCh() {
+    var tb = $("table"); if (!tb || !/^\/organizer\/sessions\/./.test(P)) return;
+    var host = tb.closest(".tbl") || tb, g = grid(host.parentNode, host);
+    var a = mk("Attendance", g, 230, dDonut), b = mk("Check-ins over time (cumulative)", g, 230, dLine);
+    live(function () {
+      var rows = $$("tbody tr", tb); if (!rows.length) rows = $$("tr", tb).slice(1);
+      var tot = rows.length, times = [], inn = 0;
+      rows.forEach(function (r) {
+        var c = r.cells[4]; if (!c || r.cells.length < 5) return;
+        var tx = c.textContent.trim(); if (!tx || tx === "-") return; inn++;
+        var m = /(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i.exec(tx); if (m) times.push({ k: (+m[1]) * 60 + (+m[2]) + (/PM/i.test(m[3] || "") && +m[1] < 12 ? 720 : 0), l: m[1] + ":" + m[2] });
+      });
+      a.set({ parts: [{ l: "Checked in", v: inn, c: GREEN }, { l: "Not yet", v: Math.max(0, tot - inn), c: BLUE }], center: tot ? Math.round(inn / tot * 100) + "%" : "0%", sub: inn + " of " + tot },
+        [{ l: "Checked in", c: GREEN, v: inn }, { l: "Not yet", c: BLUE, v: Math.max(0, tot - inn) }]);
+      times.sort(function (p, q) { return p.k - q.k; });
+      var lab = [], val = [], cum = 0;
+      times.forEach(function (t) { cum++; if (lab.length && lab[lab.length - 1] === t.l) val[val.length - 1] = cum; else { lab.push(t.l); val.push(cum); } });
+      b.set({ labels: lab, vals: val, c: GREEN }, [{ l: "People checked in so far", c: GREEN }]);
+    }, 8000);
+  }
+
+  /* =============== 8. AUDIT LOG =============== */
+  function auditCh() {
+    var tb = $("table"); if (!tb || !(/audit/i.test(P) || /audit/i.test(($("h1") || {}).textContent || ""))) return;
+    var ths = $$("th", tb).map(function (t) { return t.textContent.trim().toLowerCase(); });
+    function ix(re, d) { for (var i = 0; i < ths.length; i++) if (re.test(ths[i])) return i; return d; }
+    var iT = ix(/time|when|date/, 0), iA = ix(/actor|user/, 1), iC = ix(/action/, 2), iR = ix(/result/, -1);
+    var rows = $$("tbody tr", tb).map(function (r) { return $$("td", r).map(function (c) { return c.textContent.trim(); }); }).filter(function (r) { return r.length > 2; });
+    if (!rows.length) return;
+    var host = tb.closest(".tbl") || tb, g = grid(host.parentNode, host);
+    var a = mk("Actions", g, 240, dBars), b = mk("Results", g, 240, dDonut), c = mk("Most active users", g, 200, dHbars), l = mk("Events per hour", g, 220, dLine);
+    var ac = tally(rows.map(function (r) { return r[iC] || "?"; })), ak = top(ac, 8), note = "Based on the " + rows.length + " rows shown";
+    a.set({ labels: ak, series: [{ n: "Events", c: COL[0], v: ak.map(function (k) { return ac[k]; }) }] }, [{ l: note, c: COL[0] }]);
+    if (iR > -1) {
+      var rc = tally(rows.map(function (r) { return (r[iR] || "?").split(":")[0].trim().toLowerCase(); })), rk = top(rc, 5);
+      b.set({ parts: rk.map(function (k) { return { l: k, v: rc[k], c: resultColor(k) }; }), center: rows.length, sub: "events" }, rk.map(function (k) { return { l: k, c: resultColor(k), v: rc[k] }; }));
+    } else b.set({ parts: [] }, []);
+    var uc = tally(rows.map(function (r) { return r[iA] || "?"; })), uk = top(uc, 6), mx = uk.length ? uc[uk[0]] : 1;
+    c.set({ rows: uk.map(function (k, i) { return { l: k, v: uc[k], max: mx, c: COL[i % COL.length] }; }) }, [], Math.max(60, uk.length * 30 + 16));
+    var hc = {}; rows.forEach(function (r) { var m = /(\d{4}-\d{2}-\d{2})[ T](\d{2})/.exec(r[iT] || ""); if (m) { var k = m[1] + " " + m[2]; hc[k] = (hc[k] || 0) + 1; } });
+    var hk = Object.keys(hc).sort().slice(-12);
+    l.set({ labels: hk.map(function (k) { return k.slice(-2) + ":00"; }), vals: hk.map(function (k) { return hc[k]; }), c: COL[1] }, [{ l: "Events per hour", c: COL[1] }]);
+  }
+
+  /* =============== 9. PROFILE =============== */
+  function profileCh() {
+    if (!/^\/profile/.test(P)) return;
+    var m = /joined:\s*(\d+)[\s\S]*?attended:\s*(\d+)/i.exec(($("main") || {}).textContent || ""); if (!m) return;
+    var j = +m[1], at = +m[2], host = $("main .panel") || $("main"), g = grid(host, null), a = mk("My attendance", g, 230, dDonut, true);
+    a.set({ parts: [{ l: "Attended", v: at, c: GREEN }, { l: "Missed", v: Math.max(0, j - at), c: RED }], center: j ? Math.round(at / j * 100) + "%" : "0%", sub: "attendance rate" },
+      [{ l: "Attended", c: GREEN, v: at }, { l: "Missed", c: RED, v: Math.max(0, j - at) }]);
+  }
+
+  /* =============== charts on/off button + redraw on resize / theme change =============== */
+  function toggle() {
+    if (!charts.length) return;
+    var root = D.documentElement, off = LS.g("charts_off", false); root.classList.toggle("charts-off", off);
+    var fab = $(".fab"); if (!fab) { fab = h("div", { "class": "fab" }); D.body.appendChild(fab); }
+    var b = btn("\uD83D\uDCCA", function () {
+      off = !off; LS.s("charts_off", off); root.classList.toggle("charts-off", off);
+      if (!off) charts.forEach(function (o) { o.render(true); }); X.toast(off ? "Charts hidden" : "Charts shown");
+    }, ""); b.title = "Show / hide charts"; fab.insertBefore(b, fab.firstChild);
+  }
+  function wire() {
+    var t; addEventListener("resize", function () { clearTimeout(t); t = setTimeout(function () { charts.forEach(function (o) { o.render(false); }); }, 200); });
+    D.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("#theme")) setTimeout(function () { charts.forEach(function (o) { o.render(false); }); }, 80); });
+  }
+
+  function go() {
+    safe("sessionsCh", sessionsCh); safe("detailCh", detailCh); safe("myPassCh", myPassCh); safe("kioskCh", kioskCh);
+    safe("dashCh", dashCh); safe("organizerCh", organizerCh); safe("rosterCh", rosterCh); safe("auditCh", auditCh); safe("profileCh", profileCh);
+    safe("toggle", toggle); safe("wire", wire);
+    X.charts = { list: charts, mk: mk, grid: grid, donut: dDonut, bars: dBars, hbars: dHbars, line: dLine };
+    D.documentElement.setAttribute("data-plus", "6");
+    console.log("EventSync plus.js v6 charts loaded on " + P + " (" + charts.length + " charts)");
+  }
+  if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", go); else go();
+})();
+
