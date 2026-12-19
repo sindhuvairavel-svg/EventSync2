@@ -1194,3 +1194,22 @@ if __name__ == "__main__":
     application = create_app()
     application.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "5000")),
                     threaded=True, debug=False)
+
+from urllib.parse import urlparse
+
+app.config.update(
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
+
+@app.after_request
+def secure_headers(r):
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["X-Frame-Options"] = "DENY"
+    r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    r.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return r
+
+def safe_next(u):
+    return u if u and u.startswith("/") and not u.startswith("//") and "\\" not in u else "/"
